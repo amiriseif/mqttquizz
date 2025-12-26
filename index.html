@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Robotique Club ISAMM - MQTT Decoder Challenge</title>
+  <style>
+    :root {
+      --color-cream-50: rgba(252, 252, 249, 1);
+      --color-slate-900: rgba(19, 52, 59, 1);
+      --space-8: 8px;
+      --space-12: 12px;
+      --space-16: 16px;
+      --space-20: 20px;
+      --space-24: 24px;
+      --space-32: 32px;
+      --radius-base: 8px;
+      --radius-lg: 12px;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: var(--space-16);
+      font-family: "Segoe UI", Roboto, sans-serif;
+      background: linear-gradient(135deg, #0a0e27 0%, #1a1f3a 50%, #0f142b 100%);
+      min-height: 100vh;
+      color: #e0e0e0;
+      position: relative;
+      overflow-x: hidden;
+    }
+
+    body::before {
+      content: '';
+      position: fixed;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      background:
+        radial-gradient(circle at 20% 50%, rgba(50, 184, 198, 0.1) 0%, transparent 50%),
+        radial-gradient(circle at 80% 80%, rgba(102, 0, 255, 0.05) 0%, transparent 50%);
+      pointer-events: none;
+      z-index: -1;
+    }
+
+    .container { max-width: 900px; margin: 0 auto; position: relative; z-index: 1; }
+
+    .quiz-card {
+      background: linear-gradient(135deg, rgba(19, 52, 59, 0.8) 0%, rgba(15, 20, 43, 0.9) 100%);
+      border-radius: var(--radius-lg);
+      padding: var(--space-32);
+      box-shadow: 0 0 60px rgba(50, 184, 198, 0.15), inset 0 0 20px rgba(50, 184, 198, 0.05);
+      border: 2px solid rgba(50, 184, 198, 0.2);
+      backdrop-filter: blur(10px);
+      animation: slideIn 0.7s ease-out;
+    }
+
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateY(20px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .header { text-align: center; margin-bottom: var(--space-32); position: relative; }
+
+    .header h1 {
+      margin: 0;
+      font-size: 2.5rem;
+      background: linear-gradient(135deg, #32b8c6 0%, #2aa6b2 50%, #50d9ff 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      font-weight: 900;
+      letter-spacing: 2px;
+    }
+
+    .header p {
+      margin: var(--space-16) 0 0 0;
+      background: linear-gradient(90deg, #32b8c6, #2aa6b2);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      font-size: 0.95rem;
+      font-weight: 600;
+    }
+
+    .progress-section {
+      margin-bottom: var(--space-24);
+      background: rgba(50, 184, 198, 0.1);
+      padding: var(--space-16);
+      border-radius: var(--radius-base);
+      border: 2px solid rgba(50, 184, 198, 0.3);
+    }
+
+    .progress-bar {
+      width: 100%;
+      height: 12px;
+      background: rgba(50, 184, 198, 0.1);
+      border-radius: 10px;
+      overflow: hidden;
+      margin-bottom: var(--space-12);
+      border: 1px solid rgba(50, 184, 198, 0.3);
+    }
+
+    .progress-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #32b8c6 0%, #50d9ff 100%);
+      width: 0%;
+      transition: width 0.3s ease;
+      box-shadow: 0 0 20px rgba(50, 184, 198, 0.6);
+    }
+
+    .progress-text {
+      display: flex;
+      justify-content: space-between;
+      color: #50d9ff;
+      font-size: 0.9rem;
+      font-weight: 600;
+    }
+
+    .question-container {
+      margin-bottom: var(--space-24);
+    }
+
+    .question-title {
+      font-size: 1.3rem;
+      font-weight: 700;
+      margin-bottom: var(--space-16);
+      color: #50d9ff;
+      text-shadow: 0 0 20px rgba(50, 184, 198, 0.4);
+      letter-spacing: 1px;
+      padding: var(--space-16);
+      background: rgba(50, 184, 198, 0.1);
+      border-left: 4px solid #50d9ff;
+      border-radius: 4px;
+    }
+
+    .options { display: flex; flex-direction: column; gap: var(--space-12); }
+
+    .option {
+      padding: var(--space-16);
+      border: 2px solid rgba(50, 184, 198, 0.3);
+      border-radius: var(--radius-base);
+      cursor: pointer;
+      transition: all 0.3s ease;
+      background: rgba(50, 184, 198, 0.05);
+      color: #e0e0e0;
+      position: relative;
+    }
+
+    .option:hover:not(.disabled) {
+      border-color: #32b8c6;
+      background: rgba(50, 184, 198, 0.15);
+      transform: translateX(5px);
+    }
+
+    .option input[type="radio"] { margin-right: var(--space-12); cursor: pointer; accent-color: #32b8c6; }
+
+    .option.selected { border-color: #32b8c6; background: rgba(50, 184, 198, 0.25); }
+    .option.correct { border-color: #00ff88; background: rgba(0, 255, 136, 0.15); border-width: 3px; }
+    .option.incorrect { border-color: #ff3366; background: rgba(255, 51, 102, 0.15); border-width: 3px; }
+    .option.disabled { pointer-events: none; opacity: 0.6; }
+
+    .feedback {
+      margin-top: var(--space-16);
+      padding: var(--space-16);
+      border-radius: var(--radius-base);
+      font-weight: 600;
+      text-align: center;
+      font-size: 1.1rem;
+    }
+
+    .feedback.correct { background: rgba(0, 255, 136, 0.2); color: #00ff88; border: 2px solid rgba(0, 255, 136, 0.4); }
+    .feedback.incorrect { background: rgba(255, 51, 102, 0.2); color: #ff3366; border: 2px solid rgba(255, 51, 102, 0.4); }
+
+    .hidden { display: none; }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #32b8c6 0%, #50d9ff 100%);
+      color: #0a0e27;
+      width: 100%;
+      padding: var(--space-16);
+      font-size: 1.1rem;
+      font-weight: 700;
+      border: none;
+      border-radius: var(--radius-base);
+      cursor: pointer;
+      transition: all 0.3s ease;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+
+    .btn-primary:hover:not(:disabled) { transform: translateY(-2px); }
+    .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .input-field {
+      width: 100%;
+      padding: var(--space-12) var(--space-16);
+      border: 2px solid rgba(50, 184, 198, 0.3);
+      border-radius: var(--radius-base);
+      font-size: var(--font-size-base);
+      background: rgba(50, 184, 198, 0.05);
+      color: #e0e0e0;
+      margin-bottom: var(--space-16);
+    }
+
+    .input-field:focus { outline: none; border-color: #32b8c6; background: rgba(50, 184, 198, 0.1); }
+
+    .section-title {
+      font-size: 1.2rem;
+      font-weight: 700;
+      margin-top: var(--space-24);
+      margin-bottom: var(--space-16);
+      color: #50d9ff;
+      padding-bottom: var(--space-12);
+      border-bottom: 2px solid rgba(50, 184, 198, 0.3);
+    }
+
+    .completion-screen { text-align: center; }
+    .completion-emoji { font-size: 4rem; margin-bottom: var(--space-16); }
+    .completion-title { color: #50d9ff; font-size: 1.8rem; margin-bottom: var(--space-16); }
+    .score-text { color: #00ff88; font-size: 1.5rem; margin-bottom: var(--space-24); font-weight: bold; }
+
+    .submit-payload {
+      background: rgba(10, 14, 39, 0.8);
+      padding: var(--space-16);
+      border-radius: var(--radius-base);
+      border: 2px solid rgba(50, 184, 198, 0.3);
+      font-family: 'Courier New', monospace;
+      font-size: 0.85rem;
+      color: #32b8c6;
+      word-break: break-all;
+      margin-top: var(--space-16);
+      text-align: left;
+      box-shadow: inset 0 0 10px rgba(50, 184, 198, 0.1);
+      white-space: pre-wrap;
+      max-height: 300px;
+      overflow-y: auto;
+    }
+
+    @media (max-width: 600px) {
+      .quiz-card { padding: var(--space-16); }
+      .header h1 { font-size: 1.8rem; }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="container">
+    <div class="quiz-card">
+      <div class="header">
+        <h1>MQTT DECODER CHALLENGE</h1>
+        <p>Robotique Club ISAMM | Test Your Knowledge</p>
+      </div>
+
+      <!-- START CONTAINER -->
+      <div id="startContainer">
+        <div class="section-title">Welcome to the Challenge!</div>
+        <p style="color: #b0b0b0; margin-bottom: var(--space-16);">
+          You will answer 8 randomly selected questions. Answer all 8 questions to complete the quiz.
+          Each correct answer reveals part of the MQTT credentials. Wrong answers affect your score.
+        </p>
+
+        <label for="studentName" style="display:block; margin-bottom: var(--space-8); font-weight:600; color:#50d9ff;">
+          Your Name
+        </label>
+        <input type="text" id="studentName" class="input-field" placeholder="Enter your name" />
+
+        <button class="btn-primary" onclick="startQuiz()">Start Your Challenge</button>
+      </div>
+
+      <!-- QUIZ CONTAINER -->
+      <div id="quizContainer" class="hidden">
+        <div class="progress-section">
+          <div class="progress-bar">
+            <div class="progress-fill" id="progressFill"></div>
+          </div>
+          <div class="progress-text">
+            <span>Question <span id="currentQuestion">1</span>/8</span>
+            <span>Score: <span id="scoreDisplay">0</span>%</span>
+          </div>
+        </div>
+
+        <div class="question-container">
+          <div class="question-title" id="questionTitle"></div>
+          <div class="options" id="optionsContainer"></div>
+          <div class="feedback" id="feedback"></div>
+        </div>
+
+        <button class="btn-primary" onclick="submitAnswer()" id="submitBtn">Submit Answer</button>
+      </div>
+
+      <!-- COMPLETION CONTAINER -->
+      <div id="completionContainer" class="hidden">
+        <div class="completion-screen">
+          <div class="completion-emoji">🏆</div>
+          <div class="completion-title">Quiz Complete!</div>
+          <div class="score-text" id="finalScore"></div>
+
+          <div class="section-title">Your MQTT Credentials</div>
+          <div style="background: rgba(50,184,198,0.1); padding: var(--space-16); border-radius: var(--radius-base);
+                      margin-bottom: var(--space-24); border: 2px solid rgba(50,184,198,0.3);">
+            <p style="color:#b0b0b0; margin-bottom: var(--space-8);">
+              <strong style="color:#50d9ff;">Port:</strong>
+            </p>
+            <p style="color:#00ff88; font-family:'Courier New', monospace; font-size:1.3rem; margin:0; letter-spacing:3px;"
+               id="finalPort"></p>
+
+            <p style="color:#b0b0b0; margin-top: var(--space-16); margin-bottom: var(--space-8);">
+              <strong style="color:#50d9ff;">Topic:</strong>
+            </p>
+            <p style="color:#00ff88; font-family:'Courier New', monospace; margin:0; word-break:break-all;"
+               id="finalTopic"></p>
+          </div>
+
+          <div class="section-title">Encrypted Payload for MQTT</div>
+          <div class="submit-payload" id="mqttPayload"></div>
+
+          <button class="btn-primary" onclick="location.reload()" style="margin-top: var(--space-24);">
+            New Challenge
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ========== ENCRYPTION SETUP ==========
+    function encryptPayload(payload) {
+      const plaintext = JSON.stringify(payload);
+      const encrypted = [];
+      
+      for (let i = 0; i < plaintext.length; i++) {
+        const x = plaintext.charCodeAt(i);
+        const encrypted_value = x * x + x + 1;
+        encrypted.push(encrypted_value);
+      }
+      
+      const encryptedString = encrypted.join(',');
+      return btoa(encryptedString); // Base64 encode
+    }
+
+    // ========== QUESTIONS ==========
+    const allQuestions = [
+  {
+    question: "Which domain is an IoT application example?",
+    options: [
+      "Agriculture (soil monitoring, irrigation systems, crop health)",
+      "Cinema (streaming recommendations, subtitles, content delivery)",
+      "Retail (credit scoring, fraud detection, payment switching)",
+      "Aviation (air traffic control, radar fusion, flight planning)"
+    ],
+    correct: 0
+  },
+  {
+    question: "Which domain is an IoT application example?",
+    options: [
+      "Libraries (book indexing, cataloging, citation management)",
+      "TV Broadcast (encoding standards, program scheduling, DRM keys)",
+      "E-commerce (ads bidding, payment routing, order forecasting)",
+      "Smart Home (connected devices, automation, energy management)"
+    ],
+    correct: 3
+  },
+  {
+    question: "Which item is an IoT challenge?",
+    options: [
+      "Battery percentage (showing a widget on the phone)",
+      "Latency (real-time response requirements in critical applications)",
+      "Brightness (reducing glare on office monitors)",
+      "Text wrapping (avoiding long lines in documents)"
+    ],
+    correct: 1
+  },
+  {
+    question: "Which item is a security/privacy threat in IoT?",
+    options: [
+      "A router needing a reboot after a power outage",
+      "A broken phone screen after dropping the device",
+      "A laptop fan making noise when compiling code",
+      "Botnets leveraging vulnerable IoT devices"
+    ],
+    correct: 3
+  },
+  {
+    question: "Which item is a protection measure for IoT systems?",
+    options: [
+      "Saving passwords in plain text to avoid forgetting them",
+      "End-to-end encryption for data",
+      "Disabling updates to keep the system stable forever",
+      "Sharing one admin account across all devices for simplicity"
+    ],
+    correct: 1
+  },
+  {
+    question: "Which item is an IoT challenge?",
+    options: [
+      "Data management (processing and storing massive amounts of sensor data)",
+      "Wallpaper selection (choosing background images)",
+      "Bluetooth pairing (connecting headphones to a phone)",
+      "App icons (organizing icons into folders)"
+    ],
+    correct: 0
+  },
+  {
+    question: "Sensors are mainly used to:",
+    options: [
+      "Store messages permanently in a local database for later replay",
+      "Collect data from the environment",
+      "Encrypt all payloads before sending them to the cloud",
+      "Generate user interfaces and dashboards for operators"
+    ],
+    correct: 1
+  },
+  {
+    question: "Which item is a security/privacy threat in IoT?",
+    options: [
+      "Device hacking and unauthorized access",
+      "Low speaker volume caused by dust in the phone grille",
+      "Overheating from running games on high graphics settings",
+      "Slow charging due to using a low-watt power adapter"
+    ],
+    correct: 0
+  },
+  {
+    question: "Which item is an IoT challenge?",
+    options: [
+      "Keyboard layout (AZERTY vs QWERTY for operators)",
+      "Scalability (managing billions of devices and massive data volumes)",
+      "Printer drivers (installing drivers for office peripherals)",
+      "Screen resolution (choosing 4K or 8K for dashboards)"
+    ],
+    correct: 1
+  },
+  {
+    question: "Which domain is an IoT application example?",
+    options: [
+      "Meteorology (storm modeling, satellite imaging, climate prediction)",
+      "Logistics (asset tracking, fleet management, supply chain)",
+      "Architecture (CAD rendering, BIM workflows, material costing)",
+      "Biotech (genome sequencing, lab automation, drug discovery)"
+    ],
+    correct: 1
+  },
+  {
+    question: "IoT is best defined as:",
+    options: [
+      "A WiFi-only protocol created for connecting devices inside a smart home",
+      "A cloud storage platform mainly used to archive datasets for later analysis",
+      "A programming language designed to build firmware for smart devices",
+      "A network of physical devices with sensors/actuators that connect to collect and share data"
+    ],
+    correct: 3
+  },
+  {
+    question: "Which set matches the key components of an IoT system?",
+    options: [
+      "Gateways, VPNs, firewalls, and intrusion detection systems",
+      "Sensors, actuators, connectivity, and data processing",
+      "Modems, switches, patch panels, and fiber optics",
+      "HTML, CSS, JavaScript, and a dashboard framework"
+    ],
+    correct: 1
+  },
+  {
+    question: "Which item is an example of connectivity?",
+    options: [
+      "HDMI",
+      "SATA",
+      "WiFi",
+      "USB printing"
+    ],
+    correct: 2
+  },
+  {
+    question: "Which domain is an IoT application example?",
+    options: [
+      "Law (case management, e-discovery, legal drafting tools)",
+      "Tourism (hotel pricing, itinerary planning, review aggregation)",
+      "Music (audio mastering, streaming royalties, playlist curation)",
+      "Manufacturing (industrial IoT, predictive maintenance, automation)"
+    ],
+    correct: 3
+  },
+  {
+    question: "Which domain is an IoT application example?",
+    options: [
+      "Sports (referee assistance, live VAR analysis, team scouting)",
+      "Finance (portfolio balancing, market making, risk hedging)",
+      "Smart Cities (traffic management, pollution sensors, street lighting)",
+      "Space (satellite navigation, orbital mechanics, deep space comms)"
+    ],
+    correct: 2
+  },
+  {
+    question: "Which item is a security/privacy threat in IoT?",
+    options: [
+      "Accidentally deleting photos from a gallery app",
+      "Using too many browser tabs and slowing the laptop",
+      "Not enough storage space for installing new games",
+      "Data interception during transmission"
+    ],
+    correct: 3
+  },
+  {
+    question: "Which item is an IoT challenge?",
+    options: [
+      "Video editing (exporting clips to MP4 or MOV)",
+      "Email filtering (sorting spam and newsletters)",
+      "Password reuse (using the same password everywhere)",
+      "Interoperability (different platforms and standards not communicating seamlessly)"
+    ],
+    correct: 3
+  },
+  {
+    question: "Actuators are mainly used to:",
+    options: [
+      "Translate HTTP requests into database queries",
+      "Take physical actions based on commands",
+      "Optimize network routing tables for IoT traffic",
+      "Provide long-term archival storage for sensor readings"
+    ],
+    correct: 1
+  },
+  {
+    question: "Which item is an IoT challenge?",
+    options: [
+      "Color themes (dark mode vs light mode for the UI)",
+      "Font size (adjusting text size in mobile apps)",
+      "Disk defragmentation (speeding up desktop computers)",
+      "Power consumption (battery life and energy efficiency for remote devices)"
+    ],
+    correct: 3
+  },
+  {
+    question: "Which domain is an IoT application example?",
+    options: [
+      "Gaming (VR matchmaking, esports rankings, console telemetry)",
+      "Banking (ATM settlement, interbank clearing, loan underwriting)",
+      "Healthcare (wearables, remote monitoring, vital sign tracking)",
+      "Education (grading automation, online exams, course enrollment)"
+    ],
+    correct: 2
+  }
+];
+
+
+    // ========== STATE ==========
+    const secretPort = "1883";
+    const secretTopic = "elcode/tlethaa/kilmett";
+
+    let quizQuestions = [];
+    let currentQuestion = 0;
+    let studentName = "";
+    let correctAnswers = 0;
+    let totalAttempted = 0;
+    let selectedAnswer = null;
+    let answered = false;
+
+    // ========== FUNCTIONS ==========
+    function startQuiz() {
+      studentName = document.getElementById("studentName").value.trim();
+      if (!studentName) {
+        alert("Please enter your name!");
+        return;
+      }
+
+      // Shuffle questions
+      quizQuestions = allQuestions.sort(() => Math.random() - 0.5).slice(0, 8);
+      
+      currentQuestion = 0;
+      correctAnswers = 0;
+      totalAttempted = 0;
+      selectedAnswer = null;
+      answered = false;
+
+      document.getElementById("startContainer").classList.add("hidden");
+      document.getElementById("quizContainer").classList.remove("hidden");
+
+      renderQuestion();
+    }
+
+    function renderQuestion() {
+      const q = quizQuestions[currentQuestion];
+      document.getElementById("questionTitle").textContent = q.question;
+      document.getElementById("currentQuestion").textContent = (currentQuestion + 1);
+
+      let optionsHTML = "";
+      q.options.forEach((option, idx) => {
+        const selectedClass = (selectedAnswer === idx) ? "selected" : "";
+        optionsHTML += `
+          <label class="option ${selectedClass}" onclick="selectOption(${idx})">
+            <input type="radio" name="answer" value="${idx}" ${selectedAnswer === idx ? "checked" : ""} />
+            ${option}
+          </label>
+        `;
+      });
+
+      document.getElementById("optionsContainer").innerHTML = optionsHTML;
+      document.getElementById("feedback").className = "feedback";
+      document.getElementById("feedback").textContent = "";
+      document.getElementById("submitBtn").textContent = "Submit Answer";
+
+      answered = false;
+      selectedAnswer = null;
+    }
+
+    function selectOption(idx) {
+      if (answered) return;
+      selectedAnswer = idx;
+      document.querySelectorAll(".option").forEach((opt, i) => 
+        opt.classList.toggle("selected", i === idx)
+      );
+    }
+
+    function submitAnswer() {
+      if (selectedAnswer === null) {
+        alert("Please select an answer!");
+        return;
+      }
+
+      if (answered) {
+        goNext();
+        return;
+      }
+
+      answered = true;
+      totalAttempted++;
+      const q = quizQuestions[currentQuestion];
+      const isCorrect = selectedAnswer === q.correct;
+      const feedback = document.getElementById("feedback");
+      const options = document.querySelectorAll(".option");
+
+      options.forEach(opt => opt.classList.add("disabled"));
+
+      if (isCorrect) {
+        correctAnswers++;
+        feedback.className = "feedback correct";
+        feedback.textContent = "✓ CORRECT!";
+        options[q.correct].classList.add("correct");
+      } else {
+        feedback.className = "feedback incorrect";
+        feedback.textContent = `✗ WRONG! Correct answer: "${q.options[q.correct]}"`;
+        options[selectedAnswer].classList.add("incorrect");
+        options[q.correct].classList.add("correct");
+      }
+
+      updateScore();
+      document.getElementById("submitBtn").textContent = "Next Question →";
+    }
+
+    function updateScore() {
+      const score = Math.round((correctAnswers / 8) * 100);
+      document.getElementById("scoreDisplay").textContent = score;
+      
+      const progress = Math.round(((currentQuestion + 1) / 8) * 100);
+      document.getElementById("progressFill").style.width = progress + "%";
+    }
+
+    function goNext() {
+      currentQuestion++;
+      if (currentQuestion < 8) {
+        renderQuestion();
+      } else {
+        showCompletion();
+      }
+    }
+
+    function showCompletion() {
+      document.getElementById("quizContainer").classList.add("hidden");
+      document.getElementById("completionContainer").classList.remove("hidden");
+
+      const finalScore = Math.round((correctAnswers / 8) * 100);
+      document.getElementById("finalScore").textContent = `${finalScore}% (${correctAnswers}/8 correct)`;
+      document.getElementById("finalPort").textContent = secretPort;
+      document.getElementById("finalTopic").textContent = secretTopic;
+
+      const payload = {
+        studentName: studentName,
+        timestamp: new Date().toISOString(),
+        mqttPort: secretPort,
+        mqttTopic: secretTopic,
+        correctAnswers: correctAnswers,
+        totalQuestions: 8,
+        scorePercentage: finalScore
+      };
+
+      const encryptedPayload = encryptPayload(payload);
+      document.getElementById("mqttPayload").textContent = encryptedPayload;
+    }
+
+    // Initial UI
+    updateScore();
+  </script>
+</body>
+</html>

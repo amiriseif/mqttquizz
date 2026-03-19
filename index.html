@@ -3,692 +3,1055 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Robotique Club ISAMM - MQTT Decoder Challenge</title>
+  <title>Robotique Club ISAMM — MQTT Decoder Challenge</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
   <style>
     :root {
-      --color-cream-50: rgba(252, 252, 249, 1);
-      --color-slate-900: rgba(19, 52, 59, 1);
-      --space-8: 8px;
-      --space-12: 12px;
-      --space-16: 16px;
-      --space-20: 20px;
-      --space-24: 24px;
-      --space-32: 32px;
-      --radius-base: 8px;
-      --radius-lg: 12px;
+      --bg:       #050810;
+      --surface:  #0b1120;
+      --border:   rgba(0,212,255,0.18);
+      --accent:   #00d4ff;
+      --accent2:  #7b5ea7;
+      --green:    #00ffaa;
+      --red:      #ff3b6b;
+      --text:     #d8e8f0;
+      --muted:    #5a7a8a;
+      --font-ui:  'Syne', sans-serif;
+      --font-mono:'Space Mono', monospace;
     }
 
-    * { box-sizing: border-box; }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html { scroll-behavior: smooth; }
 
     body {
-      margin: 0;
-      padding: var(--space-16);
-      font-family: "Segoe UI", Roboto, sans-serif;
-      background: linear-gradient(135deg, #0a0e27 0%, #1a1f3a 50%, #0f142b 100%);
+      background: var(--bg);
+      font-family: var(--font-ui);
+      color: var(--text);
       min-height: 100vh;
-      color: #e0e0e0;
-      position: relative;
       overflow-x: hidden;
+      position: relative;
     }
 
+    /* ── GRID BG ── */
     body::before {
       content: '';
-      position: fixed;
-      top: 0; left: 0;
-      width: 100%; height: 100%;
-      background:
-        radial-gradient(circle at 20% 50%, rgba(50, 184, 198, 0.1) 0%, transparent 50%),
-        radial-gradient(circle at 80% 80%, rgba(102, 0, 255, 0.05) 0%, transparent 50%);
+      position: fixed; inset: 0;
+      background-image:
+        linear-gradient(rgba(0,212,255,0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0,212,255,0.04) 1px, transparent 1px);
+      background-size: 48px 48px;
       pointer-events: none;
-      z-index: -1;
+      z-index: 0;
     }
 
-    .container { max-width: 900px; margin: 0 auto; position: relative; z-index: 1; }
+    /* ── GLOW ORBS ── */
+    .orb {
+      position: fixed;
+      border-radius: 50%;
+      filter: blur(100px);
+      pointer-events: none;
+      z-index: 0;
+      animation: drift 14s ease-in-out infinite;
+    }
+    .orb-1 { width: 480px; height: 480px; background: rgba(0,212,255,0.07); top: -80px; left: -120px; }
+    .orb-2 { width: 360px; height: 360px; background: rgba(123,94,167,0.08); bottom: 60px; right: -80px; animation-delay: -6s; }
+    .orb-3 { width: 240px; height: 240px; background: rgba(0,255,170,0.05); top: 50%; left: 50%; animation-delay: -3s; }
 
-    .quiz-card {
-      background: linear-gradient(135deg, rgba(19, 52, 59, 0.8) 0%, rgba(15, 20, 43, 0.9) 100%);
-      border-radius: var(--radius-lg);
-      padding: var(--space-32);
-      box-shadow: 0 0 60px rgba(50, 184, 198, 0.15), inset 0 0 20px rgba(50, 184, 198, 0.05);
-      border: 2px solid rgba(50, 184, 198, 0.2);
-      backdrop-filter: blur(10px);
-      animation: slideIn 0.7s ease-out;
+    @keyframes drift {
+      0%,100% { transform: translate(0,0); }
+      33% { transform: translate(30px,-20px); }
+      66% { transform: translate(-20px,30px); }
     }
 
-    @keyframes slideIn {
-      from { opacity: 0; transform: translateY(20px); }
-      to { opacity: 1; transform: translateY(0); }
+    /* ── SCANLINE OVERLAY ── */
+    body::after {
+      content: '';
+      position: fixed; inset: 0;
+      background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.06) 2px, rgba(0,0,0,0.06) 4px);
+      pointer-events: none;
+      z-index: 1;
     }
 
-    .header { text-align: center; margin-bottom: var(--space-32); position: relative; }
+    /* ── LAYOUT ── */
+    .wrapper {
+      position: relative;
+      z-index: 2;
+      max-width: 860px;
+      margin: 0 auto;
+      padding: 40px 20px 60px;
+    }
 
-    .header h1 {
-      margin: 0;
-      font-size: 2.5rem;
-      background: linear-gradient(135deg, #32b8c6 0%, #2aa6b2 50%, #50d9ff 100%);
+    /* ── HEADER ── */
+    .site-header {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 20px;
+      margin-bottom: 48px;
+      animation: fadeDown 0.7s ease both;
+    }
+
+    @keyframes fadeDown {
+      from { opacity: 0; transform: translateY(-24px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .logo-wrap {
+      width: 80px; height: 80px;
+      border-radius: 20px;
+      border: 1.5px solid var(--border);
+      background: rgba(0,212,255,0.06);
+      display: flex; align-items: center; justify-content: center;
+      overflow: hidden;
+      box-shadow: 0 0 32px rgba(0,212,255,0.15), inset 0 0 16px rgba(0,212,255,0.06);
+    }
+
+    .logo-wrap img { width: 80%; height: 80%; object-fit: contain; }
+
+    .header-text { text-align: center; }
+
+    .club-label {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      letter-spacing: 4px;
+      color: var(--accent);
+      text-transform: uppercase;
+      margin-bottom: 10px;
+      opacity: 0.8;
+    }
+
+    .site-title {
+      font-size: clamp(2rem, 5vw, 3rem);
+      font-weight: 800;
+      letter-spacing: -1px;
+      line-height: 1.05;
+      color: #fff;
+    }
+
+    .site-title span {
+      background: linear-gradient(90deg, var(--accent), var(--green));
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
       background-clip: text;
-      font-weight: 900;
-      letter-spacing: 2px;
     }
 
-    .header p {
-      margin: var(--space-16) 0 0 0;
-      background: linear-gradient(90deg, #32b8c6, #2aa6b2);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-      background-clip: text;
+    .header-divider {
+      width: 60px; height: 2px;
+      background: linear-gradient(90deg, var(--accent), transparent);
+      margin: 16px auto 0;
+    }
+
+    /* ── CARD ── */
+    .card {
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: 20px;
+      padding: 36px;
+      position: relative;
+      overflow: hidden;
+      animation: fadeUp 0.6s ease both;
+      animation-delay: 0.15s;
+    }
+
+    .card::before {
+      content: '';
+      position: absolute;
+      top: -1px; left: 40px; right: 40px; height: 1px;
+      background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(28px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ── SECTION LABEL ── */
+    .section-label {
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      letter-spacing: 3px;
+      color: var(--accent);
+      text-transform: uppercase;
+      margin-bottom: 20px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .section-label::after {
+      content: '';
+      flex: 1; height: 1px;
+      background: linear-gradient(90deg, var(--border), transparent);
+    }
+
+    /* ── WELCOME TEXT ── */
+    .welcome-desc {
+      color: var(--muted);
       font-size: 0.95rem;
-      font-weight: 600;
+      line-height: 1.7;
+      margin-bottom: 28px;
     }
 
-    .progress-section {
-      margin-bottom: var(--space-24);
-      background: rgba(50, 184, 198, 0.1);
-      padding: var(--space-16);
-      border-radius: var(--radius-base);
-      border: 2px solid rgba(50, 184, 198, 0.3);
+    .feature-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 32px;
     }
+
+    .feature-item {
+      background: rgba(0,212,255,0.04);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .feature-icon {
+      font-size: 1.1rem;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+
+    .feature-item strong { color: var(--text); display: block; margin-bottom: 2px; }
+
+    /* ── INPUT ── */
+    .input-group {
+      margin-bottom: 24px;
+    }
+
+    .input-label {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      letter-spacing: 2px;
+      color: var(--accent);
+      text-transform: uppercase;
+      margin-bottom: 10px;
+    }
+
+    .input-field {
+      width: 100%;
+      background: rgba(0,212,255,0.04);
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 18px;
+      font-family: var(--font-ui);
+      font-size: 1rem;
+      color: var(--text);
+      transition: border-color 0.2s, box-shadow 0.2s;
+      outline: none;
+    }
+
+    .input-field::placeholder { color: var(--muted); }
+
+    .input-field:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(0,212,255,0.08);
+    }
+
+    /* ── BUTTON ── */
+    .btn-primary {
+      width: 100%;
+      padding: 16px;
+      background: transparent;
+      border: 1.5px solid var(--accent);
+      border-radius: 10px;
+      color: var(--accent);
+      font-family: var(--font-mono);
+      font-size: 0.85rem;
+      font-weight: 700;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      cursor: pointer;
+      position: relative;
+      overflow: hidden;
+      transition: all 0.25s ease;
+    }
+
+    .btn-primary::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(135deg, rgba(0,212,255,0.12), rgba(0,255,170,0.08));
+      opacity: 0;
+      transition: opacity 0.25s;
+    }
+
+    .btn-primary:hover:not(:disabled)::before { opacity: 1; }
+    .btn-primary:hover:not(:disabled) {
+      box-shadow: 0 0 24px rgba(0,212,255,0.25);
+      transform: translateY(-1px);
+    }
+
+    .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-primary:active:not(:disabled) { transform: translateY(0); }
+
+    /* ── DECODERS ── */
+    .decoder-panel {
+      border: 1.5px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      margin-bottom: 20px;
+      background: rgba(0,212,255,0.02);
+      position: relative;
+    }
+
+    .decoder-panel-label {
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      letter-spacing: 3px;
+      color: var(--accent);
+      text-transform: uppercase;
+      margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .decoder-panel-label .dot {
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+      animation: blink 1.4s ease-in-out infinite;
+    }
+
+    @keyframes blink {
+      0%,100% { opacity: 1; }
+      50% { opacity: 0.2; }
+    }
+
+    .port-track {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      margin-bottom: 10px;
+    }
+
+    .port-digit {
+      width: 52px; height: 64px;
+      display: flex; align-items: center; justify-content: center;
+      font-family: var(--font-mono);
+      font-size: 1.8rem;
+      font-weight: 700;
+      background: rgba(0,0,0,0.4);
+      border: 1.5px solid rgba(0,212,255,0.2);
+      border-radius: 10px;
+      color: var(--muted);
+      transition: all 0.3s ease;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .port-digit::after {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0; height: 1px;
+      background: rgba(255,255,255,0.06);
+    }
+
+    .port-digit.revealed {
+      color: var(--green);
+      border-color: var(--green);
+      background: rgba(0,255,170,0.08);
+      box-shadow: 0 0 20px rgba(0,255,170,0.2);
+      animation: digitReveal 0.5s cubic-bezier(0.34,1.56,0.64,1) both;
+    }
+
+    @keyframes digitReveal {
+      from { transform: scale(0.5) rotateY(90deg); opacity: 0; }
+      to   { transform: scale(1) rotateY(0deg); opacity: 1; }
+    }
+
+    .topic-track {
+      background: rgba(0,0,0,0.4);
+      border: 1.5px solid rgba(0,212,255,0.2);
+      border-radius: 10px;
+      padding: 14px 16px;
+      font-family: var(--font-mono);
+      font-size: 1rem;
+      letter-spacing: 1px;
+      text-align: center;
+      min-height: 52px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+
+    .topic-seg { transition: all 0.3s; color: rgba(0,212,255,0.25); }
+    .topic-seg.revealed { color: var(--green); animation: digitReveal 0.5s cubic-bezier(0.34,1.56,0.64,1) both; }
+    .topic-slash { color: rgba(0,212,255,0.4); }
+
+    .decoder-meta {
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      color: var(--muted);
+      text-align: right;
+      letter-spacing: 1px;
+    }
+
+    /* ── PROGRESS ── */
+    .progress-wrap {
+      margin-bottom: 28px;
+    }
+
+    .progress-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+
+    .progress-stat {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--muted);
+      letter-spacing: 1px;
+    }
+
+    .progress-stat .val { color: var(--accent); }
 
     .progress-bar {
-      width: 100%;
-      height: 12px;
-      background: rgba(50, 184, 198, 0.1);
-      border-radius: 10px;
+      height: 4px;
+      background: rgba(0,212,255,0.08);
+      border-radius: 99px;
       overflow: hidden;
-      margin-bottom: var(--space-12);
-      border: 1px solid rgba(50, 184, 198, 0.3);
     }
 
     .progress-fill {
       height: 100%;
-      background: linear-gradient(90deg, #32b8c6 0%, #50d9ff 100%);
+      background: linear-gradient(90deg, var(--accent), var(--green));
       width: 0%;
-      transition: width 0.3s ease;
-      box-shadow: 0 0 20px rgba(50, 184, 198, 0.6);
+      transition: width 0.4s cubic-bezier(0.4,0,0.2,1);
+      border-radius: 99px;
+      box-shadow: 0 0 12px rgba(0,212,255,0.5);
     }
 
-    .progress-text {
-      display: flex;
-      justify-content: space-between;
-      color: #50d9ff;
-      font-size: 0.9rem;
-      font-weight: 600;
+    /* ── QUESTION ── */
+    .question-num {
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      letter-spacing: 3px;
+      color: var(--muted);
+      text-transform: uppercase;
+      margin-bottom: 10px;
     }
 
-    .question-container {
-      margin-bottom: var(--space-24);
-    }
-
-    .question-title {
-      font-size: 1.3rem;
+    .question-text {
+      font-size: 1.15rem;
       font-weight: 700;
-      margin-bottom: var(--space-16);
-      color: #50d9ff;
-      text-shadow: 0 0 20px rgba(50, 184, 198, 0.4);
-      letter-spacing: 1px;
-      padding: var(--space-16);
-      background: rgba(50, 184, 198, 0.1);
-      border-left: 4px solid #50d9ff;
-      border-radius: 4px;
+      color: #fff;
+      line-height: 1.5;
+      margin-bottom: 24px;
+      padding-left: 14px;
+      border-left: 2px solid var(--accent);
     }
 
-    .options { display: flex; flex-direction: column; gap: var(--space-12); }
+    /* ── OPTIONS ── */
+    .options { display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px; }
 
     .option {
-      padding: var(--space-16);
-      border: 2px solid rgba(50, 184, 198, 0.3);
-      border-radius: var(--radius-base);
+      display: flex;
+      align-items: flex-start;
+      gap: 14px;
+      padding: 16px 18px;
+      border: 1.5px solid var(--border);
+      border-radius: 12px;
       cursor: pointer;
-      transition: all 0.3s ease;
-      background: rgba(50, 184, 198, 0.05);
-      color: #e0e0e0;
+      transition: all 0.2s ease;
+      background: rgba(0,212,255,0.02);
+      color: var(--text);
+      font-size: 0.92rem;
+      line-height: 1.5;
       position: relative;
     }
 
+    .option-letter {
+      flex-shrink: 0;
+      width: 24px; height: 24px;
+      border-radius: 6px;
+      background: rgba(0,212,255,0.06);
+      border: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: center;
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      color: var(--muted);
+      transition: all 0.2s;
+      margin-top: 1px;
+    }
+
+    .option input[type="radio"] { display: none; }
+
     .option:hover:not(.disabled) {
-      border-color: #32b8c6;
-      background: rgba(50, 184, 198, 0.15);
-      transform: translateX(5px);
+      border-color: rgba(0,212,255,0.4);
+      background: rgba(0,212,255,0.06);
+      transform: translateX(4px);
+    }
+    .option:hover:not(.disabled) .option-letter {
+      background: rgba(0,212,255,0.15);
+      color: var(--accent);
     }
 
-    .option input[type="radio"] { margin-right: var(--space-12); cursor: pointer; accent-color: #32b8c6; }
+    .option.selected {
+      border-color: var(--accent);
+      background: rgba(0,212,255,0.08);
+    }
+    .option.selected .option-letter {
+      background: var(--accent);
+      color: var(--bg);
+      border-color: var(--accent);
+    }
 
-    .option.selected { border-color: #32b8c6; background: rgba(50, 184, 198, 0.25); }
-    .option.correct { border-color: #00ff88; background: rgba(0, 255, 136, 0.15); border-width: 3px; }
-    .option.incorrect { border-color: #ff3366; background: rgba(255, 51, 102, 0.15); border-width: 3px; }
-    .option.disabled { pointer-events: none; opacity: 0.6; }
+    .option.correct {
+      border-color: var(--green) !important;
+      background: rgba(0,255,170,0.06) !important;
+    }
+    .option.correct .option-letter { background: var(--green); color: var(--bg); border-color: var(--green); }
 
+    .option.incorrect {
+      border-color: var(--red) !important;
+      background: rgba(255,59,107,0.06) !important;
+    }
+    .option.incorrect .option-letter { background: var(--red); color: #fff; border-color: var(--red); }
+
+    .option.disabled { pointer-events: none; }
+
+    /* ── FEEDBACK ── */
     .feedback {
-      margin-top: var(--space-16);
-      padding: var(--space-16);
-      border-radius: var(--radius-base);
+      border-radius: 10px;
+      padding: 14px 18px;
+      font-size: 0.9rem;
       font-weight: 600;
-      text-align: center;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 20px;
+      display: none;
+    }
+    .feedback.show { display: flex; animation: fadeUp 0.3s ease both; }
+    .feedback.correct { background: rgba(0,255,170,0.08); border: 1px solid rgba(0,255,170,0.3); color: var(--green); }
+    .feedback.incorrect { background: rgba(255,59,107,0.08); border: 1px solid rgba(255,59,107,0.3); color: var(--red); }
+    .feedback-icon { font-size: 1.2rem; flex-shrink: 0; }
+
+    /* ── COMPLETION ── */
+    .completion-wrap { text-align: center; padding: 20px 0; }
+
+    .trophy-ring {
+      width: 100px; height: 100px;
+      border-radius: 50%;
+      border: 2px solid var(--accent);
+      display: flex; align-items: center; justify-content: center;
+      margin: 0 auto 28px;
+      font-size: 3rem;
+      background: rgba(0,212,255,0.06);
+      box-shadow: 0 0 40px rgba(0,212,255,0.2), inset 0 0 20px rgba(0,212,255,0.04);
+      animation: trophySpin 1s cubic-bezier(0.34,1.56,0.64,1) both;
+    }
+
+    @keyframes trophySpin {
+      from { transform: scale(0) rotate(-180deg); opacity: 0; }
+      to   { transform: scale(1) rotate(0); opacity: 1; }
+    }
+
+    .completion-title {
+      font-size: 1.8rem;
+      font-weight: 800;
+      color: #fff;
+      letter-spacing: -0.5px;
+      margin-bottom: 6px;
+    }
+
+    .score-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(0,255,170,0.08);
+      border: 1px solid rgba(0,255,170,0.3);
+      border-radius: 99px;
+      padding: 8px 20px;
+      font-family: var(--font-mono);
       font-size: 1.1rem;
+      color: var(--green);
+      margin: 16px 0 32px;
     }
 
-    .feedback.correct { background: rgba(0, 255, 136, 0.2); color: #00ff88; border: 2px solid rgba(0, 255, 136, 0.4); }
-    .feedback.incorrect { background: rgba(255, 51, 102, 0.2); color: #ff3366; border: 2px solid rgba(255, 51, 102, 0.4); }
-
-    .hidden { display: none; }
-
-    .btn-primary {
-      background: linear-gradient(135deg, #32b8c6 0%, #50d9ff 100%);
-      color: #0a0e27;
-      width: 100%;
-      padding: var(--space-16);
-      font-size: 1.1rem;
-      font-weight: 700;
-      border: none;
-      border-radius: var(--radius-base);
-      cursor: pointer;
-      transition: all 0.3s ease;
-      text-transform: uppercase;
-      letter-spacing: 1px;
+    .creds-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-bottom: 28px;
     }
 
-    .btn-primary:hover:not(:disabled) { transform: translateY(-2px); }
-    .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
-
-    .input-field {
-      width: 100%;
-      padding: var(--space-12) var(--space-16);
-      border: 2px solid rgba(50, 184, 198, 0.3);
-      border-radius: var(--radius-base);
-      font-size: var(--font-size-base);
-      background: rgba(50, 184, 198, 0.05);
-      color: #e0e0e0;
-      margin-bottom: var(--space-16);
-    }
-
-    .input-field:focus { outline: none; border-color: #32b8c6; background: rgba(50, 184, 198, 0.1); }
-
-    .section-title {
-      font-size: 1.2rem;
-      font-weight: 700;
-      margin-top: var(--space-24);
-      margin-bottom: var(--space-16);
-      color: #50d9ff;
-      padding-bottom: var(--space-12);
-      border-bottom: 2px solid rgba(50, 184, 198, 0.3);
-    }
-
-    .completion-screen { text-align: center; }
-    .completion-emoji { font-size: 4rem; margin-bottom: var(--space-16); }
-    .completion-title { color: #50d9ff; font-size: 1.8rem; margin-bottom: var(--space-16); }
-    .score-text { color: #00ff88; font-size: 1.5rem; margin-bottom: var(--space-24); font-weight: bold; }
-
-    .submit-payload {
-      background: rgba(10, 14, 39, 0.8);
-      padding: var(--space-16);
-      border-radius: var(--radius-base);
-      border: 2px solid rgba(50, 184, 198, 0.3);
-      font-family: 'Courier New', monospace;
-      font-size: 0.85rem;
-      color: #32b8c6;
-      word-break: break-all;
-      margin-top: var(--space-16);
+    .cred-box {
+      background: rgba(0,0,0,0.4);
+      border: 1.5px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
       text-align: left;
-      box-shadow: inset 0 0 10px rgba(50, 184, 198, 0.1);
-      white-space: pre-wrap;
-      max-height: 300px;
-      overflow-y: auto;
     }
 
-    @media (max-width: 600px) {
-      .quiz-card { padding: var(--space-16); }
-      .header h1 { font-size: 1.8rem; }
+    .cred-title {
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      letter-spacing: 3px;
+      color: var(--muted);
+      text-transform: uppercase;
+      margin-bottom: 10px;
     }
+
+    .cred-value {
+      font-family: var(--font-mono);
+      font-size: 1.15rem;
+      color: var(--green);
+      letter-spacing: 2px;
+      word-break: break-all;
+      line-height: 1.5;
+    }
+
+    .payload-box {
+      background: rgba(0,0,0,0.6);
+      border: 1.5px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      color: var(--accent);
+      word-break: break-all;
+      text-align: left;
+      max-height: 200px;
+      overflow-y: auto;
+      margin-bottom: 28px;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      scrollbar-width: thin;
+      scrollbar-color: var(--border) transparent;
+    }
+
+    .payload-label {
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      letter-spacing: 3px;
+      color: var(--muted);
+      text-transform: uppercase;
+      margin-bottom: 12px;
+    }
+
+    /* ── RESPONSIVE ── */
+    @media (max-width: 560px) {
+      .card { padding: 24px 18px; }
+      .feature-grid { grid-template-columns: 1fr; }
+      .creds-grid { grid-template-columns: 1fr; }
+      .port-digit { width: 42px; height: 54px; font-size: 1.4rem; }
+    }
+
+    /* hidden helper */
+    .hidden { display: none !important; }
   </style>
 </head>
 
 <body>
-  <div class="container">
-    <div class="quiz-card">
-      <div class="header">
-        <h1>MQTT DECODER CHALLENGE</h1>
-        <p>Robotique Club ISAMM | Test Your Knowledge</p>
-      </div>
+  <div class="orb orb-1"></div>
+  <div class="orb orb-2"></div>
+  <div class="orb orb-3"></div>
 
-      <!-- START CONTAINER -->
+  <div class="wrapper">
+
+    <!-- HEADER -->
+    <header class="site-header">
+      <div class="logo-wrap">
+        <img src="https://raw.githubusercontent.com/amiriseif/TP5-dotnet/refs/heads/main/logo%20(3).png" alt="Robotique Club ISAMM" onerror="this.style.display='none'">
+      </div>
+      <div class="header-text">
+        <div class="club-label">Robotique Club ISAMM</div>
+        <h1 class="site-title">MQTT <span>Decoder</span><br>Challenge</h1>
+        <div class="header-divider"></div>
+      </div>
+    </header>
+
+    <!-- CARD -->
+    <div class="card">
+
+      <!-- ── START ── -->
       <div id="startContainer">
-        <div class="section-title">Welcome to the Challenge!</div>
-        <p style="color: #b0b0b0; margin-bottom: var(--space-16);">
-          You will answer 8 randomly selected questions. Answer all 8 questions to complete the quiz.
-          Each correct answer reveals part of the MQTT credentials. Wrong answers affect your score.
+        <div class="section-label">Mission Brief</div>
+
+        <p class="welcome-desc">
+          Answer <strong style="color:var(--text)">8 questions</strong> about IoT fundamentals to decrypt the MQTT
+          broker credentials. Each correct answer reveals one piece of the puzzle — get them all to unlock the full
+          port and topic.
         </p>
 
-        <label for="studentName" style="display:block; margin-bottom: var(--space-8); font-weight:600; color:#50d9ff;">
-          Your Name
-        </label>
-        <input type="text" id="studentName" class="input-field" placeholder="Enter your name" />
-
-        <button class="btn-primary" onclick="startQuiz()">Start Your Challenge</button>
-      </div>
-
-      <!-- QUIZ CONTAINER -->
-      <div id="quizContainer" class="hidden">
-        <div class="progress-section">
-          <div class="progress-bar">
-            <div class="progress-fill" id="progressFill"></div>
+        <div class="feature-grid">
+          <div class="feature-item">
+            <span class="feature-icon">🔢</span>
+            <div><strong>4-digit Port</strong>Revealed digit by digit with each correct answer</div>
           </div>
-          <div class="progress-text">
-            <span>Question <span id="currentQuestion">1</span>/8</span>
-            <span>Score: <span id="scoreDisplay">0</span>%</span>
+          <div class="feature-item">
+            <span class="feature-icon">📡</span>
+            <div><strong>MQTT Topic</strong>Unlocked progressively after the port</div>
+          </div>
+          <div class="feature-item">
+            <span class="feature-icon">🧠</span>
+            <div><strong>8 Questions</strong>IoT, security, sensors &amp; more</div>
+          </div>
+          <div class="feature-item">
+            <span class="feature-icon">🔐</span>
+            <div><strong>Encrypted Payload</strong>Generated at completion for submission</div>
           </div>
         </div>
 
-        <div class="question-container">
-          <div class="question-title" id="questionTitle"></div>
-          <div class="options" id="optionsContainer"></div>
-          <div class="feedback" id="feedback"></div>
+        <div class="input-group">
+          <label class="input-label" for="studentName">Your Name</label>
+          <input type="text" id="studentName" class="input-field" placeholder="Enter your full name…" />
+        </div>
+
+        <button class="btn-primary" onclick="startQuiz()">▶ &nbsp;Begin Challenge</button>
+      </div>
+
+      <!-- ── QUIZ ── -->
+      <div id="quizContainer" class="hidden">
+
+        <!-- PORT DECODER -->
+        <div class="decoder-panel">
+          <div class="decoder-panel-label"><span class="dot"></span> Port Decoder</div>
+          <div class="port-track" id="portDisplay"></div>
+          <div class="decoder-meta">Digits revealed: <span id="portRevealed">0</span> / 4</div>
+        </div>
+
+        <!-- TOPIC DECODER -->
+        <div class="decoder-panel hidden" id="topicSection">
+          <div class="decoder-panel-label"><span class="dot"></span> Topic Decoder</div>
+          <div class="topic-track" id="topicDisplay"></div>
+          <div class="decoder-meta">Parts revealed: <span id="topicRevealed">0</span> / <span id="topicTotal">3</span></div>
+        </div>
+
+        <!-- PROGRESS -->
+        <div class="progress-wrap">
+          <div class="progress-header">
+            <span class="progress-stat">Question <span class="val" id="currentQuestion">1</span> / 8</span>
+            <span class="progress-stat">Score <span class="val" id="scoreDisplay">0</span>%</span>
+          </div>
+          <div class="progress-bar">
+            <div class="progress-fill" id="progressFill"></div>
+          </div>
+        </div>
+
+        <!-- QUESTION -->
+        <div class="question-num" id="questionNum">Question 01</div>
+        <div class="question-text" id="questionTitle"></div>
+
+        <div class="options" id="optionsContainer"></div>
+
+        <div class="feedback" id="feedback">
+          <span class="feedback-icon" id="feedbackIcon"></span>
+          <span id="feedbackText"></span>
         </div>
 
         <button class="btn-primary" onclick="submitAnswer()" id="submitBtn">Submit Answer</button>
       </div>
 
-      <!-- COMPLETION CONTAINER -->
+      <!-- ── COMPLETION ── -->
       <div id="completionContainer" class="hidden">
-        <div class="completion-screen">
-          <div class="completion-emoji">🏆</div>
-          <div class="completion-title">Quiz Complete!</div>
-          <div class="score-text" id="finalScore"></div>
-
-          <div class="section-title">Your MQTT Credentials</div>
-          <div style="background: rgba(50,184,198,0.1); padding: var(--space-16); border-radius: var(--radius-base);
-                      margin-bottom: var(--space-24); border: 2px solid rgba(50,184,198,0.3);">
-            <p style="color:#b0b0b0; margin-bottom: var(--space-8);">
-              <strong style="color:#50d9ff;">Port:</strong>
-            </p>
-            <p style="color:#00ff88; font-family:'Courier New', monospace; font-size:1.3rem; margin:0; letter-spacing:3px;"
-               id="finalPort"></p>
-
-            <p style="color:#b0b0b0; margin-top: var(--space-16); margin-bottom: var(--space-8);">
-              <strong style="color:#50d9ff;">Topic:</strong>
-            </p>
-            <p style="color:#00ff88; font-family:'Courier New', monospace; margin:0; word-break:break-all;"
-               id="finalTopic"></p>
+        <div class="completion-wrap">
+          <div class="trophy-ring">🏆</div>
+          <div class="completion-title">Challenge Complete!</div>
+          <div class="score-badge">
+            <span id="finalScore">0%</span>
           </div>
 
-          <div class="section-title">Encrypted Payload for MQTT</div>
-          <div class="submit-payload" id="mqttPayload"></div>
+          <div class="section-label">Decoded Credentials</div>
 
-          <button class="btn-primary" onclick="location.reload()" style="margin-top: var(--space-24);">
-            New Challenge
-          </button>
+          <div class="creds-grid">
+            <div class="cred-box">
+              <div class="cred-title">MQTT Port</div>
+              <div class="cred-value" id="finalPort">—</div>
+            </div>
+            <div class="cred-box">
+              <div class="cred-title">MQTT Topic</div>
+              <div class="cred-value" id="finalTopic" style="font-size:0.9rem">—</div>
+            </div>
+          </div>
+
+          <div class="section-label">Encrypted Payload</div>
+          <div class="payload-box" id="mqttPayload"></div>
+
+          <button class="btn-primary" onclick="location.reload()">↺ &nbsp;New Challenge</button>
         </div>
       </div>
+
     </div>
   </div>
 
   <script>
-    // ========== ENCRYPTION SETUP ==========
+    // ── ENCRYPTION ──
     function encryptPayload(payload) {
       const plaintext = JSON.stringify(payload);
       const encrypted = [];
-      
       for (let i = 0; i < plaintext.length; i++) {
         const x = plaintext.charCodeAt(i);
-        const encrypted_value = x * x + x + 1;
-        encrypted.push(encrypted_value);
+        encrypted.push(x * x + x + 1);
       }
-      
-      const encryptedString = encrypted.join(',');
-      return btoa(encryptedString); // Base64 encode
+      return btoa(encrypted.join(','));
     }
 
-    // ========== QUESTIONS ==========
+    // ── QUESTIONS ──
     const allQuestions = [
-  {
-    question: "Which domain is an IoT application example?",
-    options: [
-      "Agriculture (soil monitoring, irrigation systems, crop health)",
-      "Cinema (streaming recommendations, subtitles, content delivery)",
-      "Retail (credit scoring, fraud detection, payment switching)",
-      "Aviation (air traffic control, radar fusion, flight planning)"
-    ],
-    correct: 0
-  },
-  {
-    question: "Which domain is an IoT application example?",
-    options: [
-      "Libraries (book indexing, cataloging, citation management)",
-      "TV Broadcast (encoding standards, program scheduling, DRM keys)",
-      "E-commerce (ads bidding, payment routing, order forecasting)",
-      "Smart Home (connected devices, automation, energy management)"
-    ],
-    correct: 3
-  },
-  {
-    question: "Which item is an IoT challenge?",
-    options: [
-      "Battery percentage (showing a widget on the phone)",
-      "Latency (real-time response requirements in critical applications)",
-      "Brightness (reducing glare on office monitors)",
-      "Text wrapping (avoiding long lines in documents)"
-    ],
-    correct: 1
-  },
-  {
-    question: "Which item is a security/privacy threat in IoT?",
-    options: [
-      "A router needing a reboot after a power outage",
-      "A broken phone screen after dropping the device",
-      "A laptop fan making noise when compiling code",
-      "Botnets leveraging vulnerable IoT devices"
-    ],
-    correct: 3
-  },
-  {
-    question: "Which item is a protection measure for IoT systems?",
-    options: [
-      "Saving passwords in plain text to avoid forgetting them",
-      "End-to-end encryption for data",
-      "Disabling updates to keep the system stable forever",
-      "Sharing one admin account across all devices for simplicity"
-    ],
-    correct: 1
-  },
-  {
-    question: "Which item is an IoT challenge?",
-    options: [
-      "Data management (processing and storing massive amounts of sensor data)",
-      "Wallpaper selection (choosing background images)",
-      "Bluetooth pairing (connecting headphones to a phone)",
-      "App icons (organizing icons into folders)"
-    ],
-    correct: 0
-  },
-  {
-    question: "Sensors are mainly used to:",
-    options: [
-      "Store messages permanently in a local database for later replay",
-      "Collect data from the environment",
-      "Encrypt all payloads before sending them to the cloud",
-      "Generate user interfaces and dashboards for operators"
-    ],
-    correct: 1
-  },
-  {
-    question: "Which item is a security/privacy threat in IoT?",
-    options: [
-      "Device hacking and unauthorized access",
-      "Low speaker volume caused by dust in the phone grille",
-      "Overheating from running games on high graphics settings",
-      "Slow charging due to using a low-watt power adapter"
-    ],
-    correct: 0
-  },
-  {
-    question: "Which item is an IoT challenge?",
-    options: [
-      "Keyboard layout (AZERTY vs QWERTY for operators)",
-      "Scalability (managing billions of devices and massive data volumes)",
-      "Printer drivers (installing drivers for office peripherals)",
-      "Screen resolution (choosing 4K or 8K for dashboards)"
-    ],
-    correct: 1
-  },
-  {
-    question: "Which domain is an IoT application example?",
-    options: [
-      "Meteorology (storm modeling, satellite imaging, climate prediction)",
-      "Logistics (asset tracking, fleet management, supply chain)",
-      "Architecture (CAD rendering, BIM workflows, material costing)",
-      "Biotech (genome sequencing, lab automation, drug discovery)"
-    ],
-    correct: 1
-  },
-  {
-    question: "IoT is best defined as:",
-    options: [
-      "A WiFi-only protocol created for connecting devices inside a smart home",
-      "A cloud storage platform mainly used to archive datasets for later analysis",
-      "A programming language designed to build firmware for smart devices",
-      "A network of physical devices with sensors/actuators that connect to collect and share data"
-    ],
-    correct: 3
-  },
-  {
-    question: "Which set matches the key components of an IoT system?",
-    options: [
-      "Gateways, VPNs, firewalls, and intrusion detection systems",
-      "Sensors, actuators, connectivity, and data processing",
-      "Modems, switches, patch panels, and fiber optics",
-      "HTML, CSS, JavaScript, and a dashboard framework"
-    ],
-    correct: 1
-  },
-  {
-    question: "Which item is an example of connectivity?",
-    options: [
-      "HDMI",
-      "SATA",
-      "WiFi",
-      "USB printing"
-    ],
-    correct: 2
-  },
-  {
-    question: "Which domain is an IoT application example?",
-    options: [
-      "Law (case management, e-discovery, legal drafting tools)",
-      "Tourism (hotel pricing, itinerary planning, review aggregation)",
-      "Music (audio mastering, streaming royalties, playlist curation)",
-      "Manufacturing (industrial IoT, predictive maintenance, automation)"
-    ],
-    correct: 3
-  },
-  {
-    question: "Which domain is an IoT application example?",
-    options: [
-      "Sports (referee assistance, live VAR analysis, team scouting)",
-      "Finance (portfolio balancing, market making, risk hedging)",
-      "Smart Cities (traffic management, pollution sensors, street lighting)",
-      "Space (satellite navigation, orbital mechanics, deep space comms)"
-    ],
-    correct: 2
-  },
-  {
-    question: "Which item is a security/privacy threat in IoT?",
-    options: [
-      "Accidentally deleting photos from a gallery app",
-      "Using too many browser tabs and slowing the laptop",
-      "Not enough storage space for installing new games",
-      "Data interception during transmission"
-    ],
-    correct: 3
-  },
-  {
-    question: "Which item is an IoT challenge?",
-    options: [
-      "Video editing (exporting clips to MP4 or MOV)",
-      "Email filtering (sorting spam and newsletters)",
-      "Password reuse (using the same password everywhere)",
-      "Interoperability (different platforms and standards not communicating seamlessly)"
-    ],
-    correct: 3
-  },
-  {
-    question: "Actuators are mainly used to:",
-    options: [
-      "Translate HTTP requests into database queries",
-      "Take physical actions based on commands",
-      "Optimize network routing tables for IoT traffic",
-      "Provide long-term archival storage for sensor readings"
-    ],
-    correct: 1
-  },
-  {
-    question: "Which item is an IoT challenge?",
-    options: [
-      "Color themes (dark mode vs light mode for the UI)",
-      "Font size (adjusting text size in mobile apps)",
-      "Disk defragmentation (speeding up desktop computers)",
-      "Power consumption (battery life and energy efficiency for remote devices)"
-    ],
-    correct: 3
-  },
-  {
-    question: "Which domain is an IoT application example?",
-    options: [
-      "Gaming (VR matchmaking, esports rankings, console telemetry)",
-      "Banking (ATM settlement, interbank clearing, loan underwriting)",
-      "Healthcare (wearables, remote monitoring, vital sign tracking)",
-      "Education (grading automation, online exams, course enrollment)"
-    ],
-    correct: 2
-  }
-];
+      {
+        question: "Which domain is an IoT application example?",
+        options: [
+          "Agriculture (soil monitoring, irrigation systems, crop health)",
+          "Cinema (streaming recommendations, subtitles, content delivery)",
+          "Retail (credit scoring, fraud detection, payment switching)",
+          "Aviation (air traffic control, radar fusion, flight planning)"
+        ],
+        correct: 0
+      },
+      {
+        question: "Which domain is an IoT application example?",
+        options: [
+          "Libraries (book indexing, cataloging, citation management)",
+          "TV Broadcast (encoding standards, program scheduling, DRM keys)",
+          "E-commerce (ads bidding, payment routing, order forecasting)",
+          "Smart Home (connected devices, automation, energy management)"
+        ],
+        correct: 3
+      },
+      {
+        question: "Which item is an IoT challenge?",
+        options: [
+          "Battery percentage (showing a widget on the phone)",
+          "Latency (real-time response requirements in critical applications)",
+          "Brightness (reducing glare on office monitors)",
+          "Text wrapping (avoiding long lines in documents)"
+        ],
+        correct: 1
+      },
+      {
+        question: "Which item is a security/privacy threat in IoT?",
+        options: [
+          "A router needing a reboot after a power outage",
+          "A broken phone screen after dropping the device",
+          "A laptop fan making noise when compiling code",
+          "Botnets leveraging vulnerable IoT devices"
+        ],
+        correct: 3
+      },
+      {
+        question: "Which item is a protection measure for IoT systems?",
+        options: [
+          "Saving passwords in plain text to avoid forgetting them",
+          "End-to-end encryption for data",
+          "Disabling updates to keep the system stable forever",
+          "Sharing one admin account across all devices for simplicity"
+        ],
+        correct: 1
+      },
+      {
+        question: "Which item is an IoT challenge?",
+        options: [
+          "Data management (processing and storing massive amounts of sensor data)",
+          "Wallpaper selection (choosing background images)",
+          "Bluetooth pairing (connecting headphones to a phone)",
+          "App icons (organizing icons into folders)"
+        ],
+        correct: 0
+      },
+      {
+        question: "Sensors are mainly used to:",
+        options: [
+          "Store messages permanently in a local database for later replay",
+          "Collect data from the environment",
+          "Encrypt all payloads before sending them to the cloud",
+          "Generate user interfaces and dashboards for operators"
+        ],
+        correct: 1
+      },
+      {
+        question: "Which item is a security/privacy threat in IoT?",
+        options: [
+          "Device hacking and unauthorized access",
+          "Low speaker volume caused by dust in the phone grille",
+          "Overheating from running games on high graphics settings",
+          "Slow charging due to using a low-watt power adapter"
+        ],
+        correct: 0
+      }
+    ];
 
-
-    // ========== STATE ==========
-    const secretPort = "1883";
+    // ── STATE ──
+    const secretPort  = "1883";
     const secretTopic = "elcode/tlethaa/kilmett";
+    const LETTERS = ['A','B','C','D'];
 
     let quizQuestions = [];
     let currentQuestion = 0;
     let studentName = "";
     let correctAnswers = 0;
-    let totalAttempted = 0;
     let selectedAnswer = null;
     let answered = false;
+    let revealedPortDigits  = [];
+    let revealedTopicParts  = [];
 
-    // ========== FUNCTIONS ==========
+    // ── START ──
     function startQuiz() {
       studentName = document.getElementById("studentName").value.trim();
-      if (!studentName) {
-        alert("Please enter your name!");
-        return;
-      }
+      if (!studentName) { alert("Please enter your name!"); return; }
 
-      // Shuffle questions
-      quizQuestions = allQuestions.sort(() => Math.random() - 0.5).slice(0, 8);
-      
-      currentQuestion = 0;
-      correctAnswers = 0;
-      totalAttempted = 0;
-      selectedAnswer = null;
-      answered = false;
+      quizQuestions = [...allQuestions].sort(() => Math.random() - 0.5).slice(0, 8);
+      currentQuestion = 0; correctAnswers = 0;
+      selectedAnswer = null; answered = false;
+      revealedPortDigits = new Array(secretPort.length).fill(false);
+      revealedTopicParts = new Array(secretTopic.split("/").length).fill(false);
 
       document.getElementById("startContainer").classList.add("hidden");
       document.getElementById("quizContainer").classList.remove("hidden");
-
+      updatePortDisplay();
       renderQuestion();
     }
 
-    function renderQuestion() {
-      const q = quizQuestions[currentQuestion];
-      document.getElementById("questionTitle").textContent = q.question;
-      document.getElementById("currentQuestion").textContent = (currentQuestion + 1);
-
-      let optionsHTML = "";
-      q.options.forEach((option, idx) => {
-        const selectedClass = (selectedAnswer === idx) ? "selected" : "";
-        optionsHTML += `
-          <label class="option ${selectedClass}" onclick="selectOption(${idx})">
-            <input type="radio" name="answer" value="${idx}" ${selectedAnswer === idx ? "checked" : ""} />
-            ${option}
-          </label>
-        `;
-      });
-
-      document.getElementById("optionsContainer").innerHTML = optionsHTML;
-      document.getElementById("feedback").className = "feedback";
-      document.getElementById("feedback").textContent = "";
-      document.getElementById("submitBtn").textContent = "Submit Answer";
-
-      answered = false;
-      selectedAnswer = null;
+    // ── PORT DISPLAY ──
+    function updatePortDisplay() {
+      const digits = secretPort.split("");
+      document.getElementById("portDisplay").innerHTML =
+        digits.map((d, i) => revealedPortDigits[i]
+          ? `<div class="port-digit revealed">${d}</div>`
+          : `<div class="port-digit">?</div>`
+        ).join('');
+      const count = revealedPortDigits.filter(Boolean).length;
+      document.getElementById("portRevealed").textContent = count;
+      if (count === secretPort.length) {
+        document.getElementById("topicSection").classList.remove("hidden");
+        document.getElementById("topicTotal").textContent = secretTopic.split("/").length;
+        updateTopicDisplay();
+      }
     }
 
+    // ── TOPIC DISPLAY ──
+    function updateTopicDisplay() {
+      const parts = secretTopic.split("/");
+      const html = parts.map((p, i) => {
+        const seg = revealedTopicParts[i]
+          ? `<span class="topic-seg revealed">${p}</span>`
+          : `<span class="topic-seg">${'▪'.repeat(p.length)}</span>`;
+        return (i === 0 ? '' : '<span class="topic-slash">/</span>') + seg;
+      }).join('');
+      document.getElementById("topicDisplay").innerHTML = html;
+      document.getElementById("topicRevealed").textContent = revealedTopicParts.filter(Boolean).length;
+    }
+
+    // ── RENDER QUESTION ──
+    function renderQuestion() {
+      const q = quizQuestions[currentQuestion];
+      const num = String(currentQuestion + 1).padStart(2, '0');
+      document.getElementById("questionNum").textContent = `Question ${num}`;
+      document.getElementById("questionTitle").textContent = q.question;
+      document.getElementById("currentQuestion").textContent = currentQuestion + 1;
+
+      document.getElementById("optionsContainer").innerHTML =
+        q.options.map((opt, idx) => `
+          <label class="option" onclick="selectOption(${idx})">
+            <input type="radio" name="answer" value="${idx}" />
+            <span class="option-letter">${LETTERS[idx]}</span>
+            ${opt}
+          </label>
+        `).join('');
+
+      const fb = document.getElementById("feedback");
+      fb.className = "feedback";
+      document.getElementById("submitBtn").textContent = "Submit Answer";
+      answered = false; selectedAnswer = null;
+    }
+
+    // ── SELECT ──
     function selectOption(idx) {
       if (answered) return;
       selectedAnswer = idx;
-      document.querySelectorAll(".option").forEach((opt, i) => 
+      document.querySelectorAll(".option").forEach((opt, i) =>
         opt.classList.toggle("selected", i === idx)
       );
     }
 
+    // ── SUBMIT ──
     function submitAnswer() {
-      if (selectedAnswer === null) {
-        alert("Please select an answer!");
-        return;
-      }
-
-      if (answered) {
-        goNext();
-        return;
-      }
+      if (selectedAnswer === null) { alert("Please select an answer!"); return; }
+      if (answered) { goNext(); return; }
 
       answered = true;
-      totalAttempted++;
       const q = quizQuestions[currentQuestion];
       const isCorrect = selectedAnswer === q.correct;
-      const feedback = document.getElementById("feedback");
-      const options = document.querySelectorAll(".option");
+      const opts = document.querySelectorAll(".option");
+      opts.forEach(o => o.classList.add("disabled"));
 
-      options.forEach(opt => opt.classList.add("disabled"));
-
+      const fb = document.getElementById("feedback");
       if (isCorrect) {
         correctAnswers++;
-        feedback.className = "feedback correct";
-        feedback.textContent = "✓ CORRECT!";
-        options[q.correct].classList.add("correct");
+        opts[q.correct].classList.add("correct");
+        fb.className = "feedback correct show";
+        document.getElementById("feedbackIcon").textContent = "✓";
+        document.getElementById("feedbackText").textContent = "Correct — a credential part has been revealed!";
+
+        if (correctAnswers <= secretPort.length) {
+          revealedPortDigits[correctAnswers - 1] = true;
+        } else {
+          const ti = correctAnswers - secretPort.length - 1;
+          if (ti >= 0 && ti < revealedTopicParts.length) revealedTopicParts[ti] = true;
+        }
+        updatePortDisplay();
       } else {
-        feedback.className = "feedback incorrect";
-        feedback.textContent = `✗ WRONG! Correct answer: "${q.options[q.correct]}"`;
-        options[selectedAnswer].classList.add("incorrect");
-        options[q.correct].classList.add("correct");
+        opts[selectedAnswer].classList.add("incorrect");
+        opts[q.correct].classList.add("correct");
+        fb.className = "feedback incorrect show";
+        document.getElementById("feedbackIcon").textContent = "✗";
+        document.getElementById("feedbackText").textContent = `Wrong — correct answer: "${q.options[q.correct]}"`;
       }
 
       updateScore();
       document.getElementById("submitBtn").textContent = "Next Question →";
     }
 
+    // ── SCORE ──
     function updateScore() {
-      const score = Math.round((correctAnswers / 8) * 100);
-      document.getElementById("scoreDisplay").textContent = score;
-      
-      const progress = Math.round(((currentQuestion + 1) / 8) * 100);
-      document.getElementById("progressFill").style.width = progress + "%";
+      const pct = Math.round((correctAnswers / 8) * 100);
+      document.getElementById("scoreDisplay").textContent = pct;
+      const prog = Math.round(((currentQuestion + 1) / 8) * 100);
+      document.getElementById("progressFill").style.width = prog + "%";
     }
 
+    // ── NEXT ──
     function goNext() {
       currentQuestion++;
-      if (currentQuestion < 8) {
-        renderQuestion();
-      } else {
-        showCompletion();
-      }
+      if (currentQuestion < 8) renderQuestion();
+      else showCompletion();
     }
 
+    // ── COMPLETION ──
     function showCompletion() {
       document.getElementById("quizContainer").classList.add("hidden");
       document.getElementById("completionContainer").classList.remove("hidden");
-
-      const finalScore = Math.round((correctAnswers / 8) * 100);
-      document.getElementById("finalScore").textContent = `${finalScore}% (${correctAnswers}/8 correct)`;
+      const pct = Math.round((correctAnswers / 8) * 100);
+      document.getElementById("finalScore").textContent = `${pct}% — ${correctAnswers}/8 correct`;
       document.getElementById("finalPort").textContent = secretPort;
       document.getElementById("finalTopic").textContent = secretTopic;
-
       const payload = {
-        studentName: studentName,
+        studentName,
         timestamp: new Date().toISOString(),
         mqttPort: secretPort,
         mqttTopic: secretTopic,
-        correctAnswers: correctAnswers,
+        correctAnswers,
         totalQuestions: 8,
-        scorePercentage: finalScore
+        scorePercentage: pct
       };
-
-      const encryptedPayload = encryptPayload(payload);
-      document.getElementById("mqttPayload").textContent = encryptedPayload;
+      document.getElementById("mqttPayload").textContent = encryptPayload(payload);
     }
 
-    // Initial UI
     updateScore();
   </script>
 </body>
